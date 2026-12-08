@@ -13,6 +13,16 @@ function stateIcon(s?: string){
   }
 }
 
+class AgentTreeItem extends vscode.TreeItem {
+  terminalId: string;
+  terminal?: HerdrTerminal;
+  constructor(label: string, collapsible: vscode.TreeItemCollapsibleState, terminalId: string, terminal?: HerdrTerminal) {
+    super(label, collapsible);
+    this.terminalId = terminalId;
+    this.terminal = terminal;
+  }
+}
+
 export class AgentsView implements vscode.TreeDataProvider<vscode.TreeItem> {
   private _onDidChange = new vscode.EventEmitter<void>();
   onDidChangeTreeData = this._onDidChange.event;
@@ -20,56 +30,60 @@ export class AgentsView implements vscode.TreeDataProvider<vscode.TreeItem> {
     store.onDidChange(()=> this._onDidChange.fire());
   }
   getTreeItem(e: vscode.TreeItem){ return e; }
-  async getChildren(el?: vscode.TreeItem): Promise<vscode.TreeItem[]>{
-    if (el) return [];
-    // grouped by attention
-    const all = this.store.all();
-    const groupBy = vscode.workspace.getConfiguration('herdr').get<string>('sidebar.groupBy','attention');
-    if (groupBy==='attention'){
-      const blocked = all.filter(t=> t.status?.state==='blocked'||t.status?.state==='error');
-      const working = all.filter(t=> t.status?.state==='working');
-      const rest = all.filter(t=> !blocked.includes(t) && !working.includes(t));
-      const mk = (t: HerdrTerminal)=>{
-        const item = new vscode.TreeItem(`${t.title || t.id} — ${t.status?.state ?? t.state}`, vscode.TreeItemCollapsibleState.None);
-        item.contextValue='terminal';
-        item.iconPath = stateIcon(t.status?.state);
-        item.description = [t.status?.app, t.status?.msg].filter(Boolean).join(' · ');
-        item.tooltip = `${t.address} ${t.foreground?.cwd ?? ''}\n${JSON.stringify(t.status,null,2)}`;
-        item.command = { command:'herdr.attach', title:'Attach', arguments:[t.id] };
-        return item;
-      };
-      const section = (label:string, items: HerdrTerminal[])=>{
-        if (!items.length) return [];
-        const sec = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Expanded);
-        (sec as any).children = items.map(mk);
-        return [sec, ...items.map(mk)];
-      };
-      if (!all.length) {
-        const empty = new vscode.TreeItem('No terminals — run `hc run --bg ...`', vscode.TreeItemCollapsibleState.None);
-        empty.iconPath = new vscode.ThemeIcon('info');
-        return [empty];
-      }
-      // flat priority list for MVP (no nested sections to keep TreeDataProvider simple)
-      const sorted = [...blocked, ...working, ...rest];
-      return sorted.map(t=>{
-        const item = new vscode.TreeItem(t.title || t.address, vscode.TreeItemCollapsibleState.None);
-        item.contextValue='terminal';
-        item.id = t.id;
-        item.iconPath = stateIcon(t.status?.state);
-        item.description = `${t.status?.state ?? t.state}${t.status?.msg ? ' · '+t.status.msg.slice(0,40):''}`;
-        item.tooltip = `${t.address}\n${t.foreground?.cwd ?? ''}`;
-        item.command = { command:'herdr.attach', title:'Attach', arguments:[t.id] };
-        return item;
-      });
-    } else {
-      // group by space/machine
-      return all.map(t=>{
-        const item = new vscode.TreeItem(t.address, vscode.TreeItemCollapsibleState.None);
-        item.contextValue='terminal'; item.iconPath=stateIcon(t.status?.state);
-        item.description = t.status?.state ?? t.state;
-        item.command = { command:'herdr.attach', title:'Attach', arguments:[t.id] };
-        return item;
-      });
+
+  private mkItem(t: HerdrTerminal): AgentTreeItem {
+    const tid = this.store.getTerminalId(t);
+    const children = this.store.childrenOf(tid);
+    const hasChildren = children.length > 0;
+    const childBlocked = children.some(c => c.status?.state === 'blocked' || c.status?.state === 'error');
+    const collapsible = hasChildren
+      ? (childBlocked ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed)
+      : vscode.TreeItemCollapsibleState.None;
+    const label = `${t.title || t.address}${hasChildren ? ` (${children.length})` : ''}`;
+    const item = new AgentTreeItem(label, collapsible, tid, t);
+    item.contextValue = hasChildren ? 'parentTerminal' : 'terminal';
+    if (!hasChildren) {
+      const pid = this.store.getParentId(t);
+      if (pid) item.contextValue = 'childTerminal';
     }
+    item.id = tid;
+    item.iconPath = stateIcon(t.status?.state);
+    const stateStr = t.status?.state ?? t.state;
+    const childInfo = hasChildren ? ` · ${children.length} child${children.length>1?'ren':''}` : '';
+    item.description = `${stateStr}${t.status?.msg ? ' · '+t.status.msg.slice(0,40):''}${childInfo}`;
+    const cwd = (t as any).cwd ?? t.foreground?.cwd ?? '';
+    const parent = this.store.getParentId(t) ?? 'none';
+    item.tooltip = `${t.address} ${cwd}\nParent: ${parent}\n${JSON.stringify(t.status,null,2) ?? ''}`;
+    item.command = { command:'herdr.attach', title:'Attach', arguments:[tid] };
+    return item;
+  }
+
+  async getChildren(el?: vscode.TreeItem): Promise<vscode.TreeItem[]>{
+    const all = this.store.all();
+    if (!all.length) {
+      if (el) return [];
+      const empty = new vscode.TreeItem('No terminals — run `hc run --bg ...`', vscode.TreeItemCollapsibleState.None);
+      empty.iconPath = new vscode.ThemeIcon('info');
+      return [empty];
+    }
+    if (el) {
+      const pid = (el as AgentTreeItem).terminalId ?? (el as any).id ?? (el as any).terminalId;
+      if (!pid) return [];
+      const children = this.store.childrenOf(pid);
+      const blocked = children.filter(t=> t.status?.state==='blocked'||t.status?.state==='error');
+      const working = children.filter(t=> t.status?.state==='working');
+      const rest = children.filter(t=> !blocked.includes(t) && !working.includes(t));
+      const sorted = [...blocked, ...working, ...rest];
+      return sorted.map(t=> this.mkItem(t));
+    }
+    const roots = this.store.roots();
+    if (!roots.length) {
+      return all.map(t=> this.mkItem(t));
+    }
+    const blocked = roots.filter(t=> t.status?.state==='blocked'||t.status?.state==='error');
+    const working = roots.filter(t=> t.status?.state==='working');
+    const rest = roots.filter(t=> !blocked.includes(t) && !working.includes(t));
+    const sortedRoots = [...blocked, ...working, ...rest];
+    return sortedRoots.map(t=> this.mkItem(t));
   }
 }

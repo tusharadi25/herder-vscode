@@ -19,9 +19,17 @@ export interface HerdrTerminal {
   reported: boolean;
   turn: number;
   foreground?: { pid: number; name: string; argv: string[]; cwd: string } | null;
-  labels: string[];
+  // labels may be array (herdr) or map (herdr-core)
+  labels: string[] | Record<string,string>;
   keep?: boolean;
   pid?: number;
+  // parent-child: herdr-core `parent` address, set once at start
+  parent?: string | null;
+  parentId?: string | null;
+  argv?: string[];
+  cwd?: string;
+  name?: string | null;
+  created_ms?: number;
 }
 
 export interface HerdrMachine { name: string; target: string; via?: string; }

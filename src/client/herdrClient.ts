@@ -128,6 +128,10 @@ export class HerdrClient implements vscode.Disposable {
     return this.request('terminal.attach', { terminal });
   }
 
+  async readTerminal(terminal: string, lines = 500): Promise<any> {
+    return this.request('terminal.read', { terminal, lines });
+  }
+
   dispose() {
     this.intentionalClose = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
