@@ -5,6 +5,7 @@ import { AgentsView } from './views/agentsView';
 import { SpacesView, MachinesView } from './views/spacesView';
 import { PtyBridge } from './terminal/ptyBridge';
 import { HerdrStatusBar } from './statusBar';
+import { LayoutManager } from './layout/layoutManager';
 
 export async function activate(ctx: vscode.ExtensionContext){
   const output = vscode.window.createOutputChannel('Herdr', { log: true });
@@ -14,8 +15,11 @@ export async function activate(ctx: vscode.ExtensionContext){
   const client = new HerdrClient(output);
   const pty = new PtyBridge(client, store, output);
   const statusBar = new HerdrStatusBar(store);
+  const layoutManager = new LayoutManager(ctx, output, client);
 
-  ctx.subscriptions.push(store, client, pty, statusBar, output);
+  ctx.subscriptions.push(store, client, pty, statusBar, layoutManager, output);
+  // Layout system: file watcher + validation + diff preview
+  await layoutManager.init();
 
   // Tree views
   const agentsView = new AgentsView(store);
