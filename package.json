@@ -1,0 +1,77 @@
+{
+  "name": "herdr-vscode",
+  "displayName": "Herdr for VS Code",
+  "description": "Native VS Code client for herdr-core daemon — multi-agent orchestration inside the editor",
+  "version": "0.1.0",
+  "publisher": "herdr",
+  "repository": { "type": "git", "url": "https://github.com/herdrdev/herdr-core" },
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "herdr", "title": "Herdr", "icon": "media/herdr.svg" }
+      ]
+    },
+    "views": {
+      "herdr": [
+        { "type": "tree", "id": "herdr.agents", "name": "Agents", "when": "herdr:connected" },
+        { "type": "tree", "id": "herdr.spaces", "name": "Spaces" },
+        { "type": "tree", "id": "herdr.machines", "name": "Machines" }
+      ],
+      "explorer": [
+        { "type": "webview", "id": "herdr.missionControl", "name": "Mission Control (Preview)" }
+      ]
+    },
+    "commands": [
+      { "command": "herdr.attach", "title": "Herdr: Attach to Terminal", "icon": "$(plug)" },
+      { "command": "herdr.missionControl", "title": "Herdr: Open Mission Control" },
+      { "command": "herdr.send", "title": "Herdr: Send Message to Agent" },
+      { "command": "herdr.kill", "title": "Herdr: Kill Terminal" },
+      { "command": "herdr.refresh", "title": "Herdr: Refresh", "icon": "$(refresh)" },
+      { "command": "herdr.machine.add", "title": "Herdr: Add Machine" },
+      { "command": "herdr.focusBlocked", "title": "Herdr: Jump to Blocked Agent" },
+      { "command": "herdr.createTerminal", "title": "Herdr: New Terminal" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "herdr.refresh", "when": "view == herdr.agents", "group": "navigation" },
+        { "command": "herdr.createTerminal", "when": "view == herdr.agents", "group": "navigation" }
+      ],
+      "view/item/context": [
+        { "command": "herdr.attach", "when": "view == herdr.agents && viewItem == terminal" },
+        { "command": "herdr.send", "when": "view == herdr.agents && viewItem == terminal" },
+        { "command": "herdr.kill", "when": "view == herdr.agents && viewItem == terminal" }
+      ],
+      "commandPalette": [
+        { "command": "herdr.attach" },
+        { "command": "herdr.missionControl" },
+        { "command": "herdr.focusBlocked" }
+      ]
+    },
+    "configuration": {
+      "title": "Herdr",
+      "properties": {
+        "herdr.daemon.socketPath": { "type": "string", "default": "", "description": "Override herdr-core socket path (empty = auto-detect)" },
+        "herdr.terminal.renderer": { "type": "string", "enum": ["native","webview"], "default": "native", "description": "Terminal renderer" },
+        "herdr.sidebar.groupBy": { "type": "string", "enum": ["attention","space"], "default": "attention" },
+        "herdr.notifications.sound": { "type": "boolean", "default": true, "description": "Play sound on blocked/error" },
+        "herdr.layouts.autoApply": { "type": "string", "enum": ["never","trustedWorkspaces","always"], "default": "never" }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --target=node18",
+    "watch": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --target=node18 --watch",
+    "compile": "tsc --noEmit",
+    "vscode:prepublish": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "esbuild": "^0.19.0",
+    "typescript": "^5.4.0"
+  }
+}
